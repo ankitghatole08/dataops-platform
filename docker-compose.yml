@@ -1,0 +1,73 @@
+services:
+
+  db:
+    image: postgres:15
+    container_name: postgres_db
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: admin
+      POSTGRES_DB: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    container_name: dataops_app
+
+    working_dir: /app
+
+    command: tail -f /dev/null  #python -m app.main, or python -m app.scripts.generate_history
+
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: admin
+      DB_NAME: postgres
+
+    depends_on:
+      db:
+        condition: service_healthy
+    
+    env_file:
+      - .env
+
+  streamlit:
+    build: .
+    container_name: dataops_dashboard
+
+    working_dir: /app
+
+    command: >
+      sh -c "PYTHONPATH=/app streamlit run
+      app/dashboard/dashboard.py
+      --server.port=8501
+      --server.address=0.0.0.0"
+
+    ports:
+      - "8501:8501"
+
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: admin
+      DB_NAME: postgres
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+    env_file:
+      - .env
+
+volumes:
+  pgdata:
